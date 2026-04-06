@@ -113,7 +113,7 @@ function addSignature(doc, y) {
 // ═══════════════════════════════════════
 // 1. QUOTATION PDF
 // ═══════════════════════════════════════
-export function downloadQuotationPDF(quotation, client) {
+/*export function downloadQuotationPDF(quotation, client) {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   let y = addHeader(doc, 'QUOTATION', quotation.quoteNo, quotation.date);
 
@@ -121,18 +121,7 @@ export function downloadQuotationPDF(quotation, client) {
 
   y = addClientBox(doc, y, 'Kind Attn.:', { name: quotation.kindAttn });
 
-  const items = quotation.items || [];
-  autoTable(doc, {
-    startY: y,
-    head: [['Sr.', 'Part No', 'Description', 'Rate (Rs.)']],
-    body: items.map((it, i) => [i + 1, it.partNo, it.partName, fmt(it.unitRate)]),
-    theme: 'grid',
-    headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8, fontStyle: 'bold' },
-    bodyStyles: { fontSize: 8 },
-    columnStyles: { 4: { halign: 'right' } },
-    margin: { left: 14, right: 14 },
-  });
-
+  
   y = doc.lastAutoTable.finalY + 6;
 
   // Operations table if present
@@ -166,6 +155,112 @@ export function downloadQuotationPDF(quotation, client) {
   if (totals.length) addTotalsBox(doc, y, totals);
 
   addSignature(doc, 265);
+  doc.save(`Quotation_${quotation.quoteNo}.pdf`);
+}*/
+
+export function downloadQuotationPDF(quotation, client) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+  let y = addHeader(doc, 'QUOTATION', quotation.quoteNo, quotation.date);
+
+  // 🔹 Client Info
+  y = addClientBox(doc, y, 'TO:', client);
+
+  // 🔹 Kind Attn
+  if (quotation.kindAttn) {
+    y = addClientBox(doc, y, 'Kind Attn.:', { name: quotation.kindAttn });
+  }
+
+  // 🔥 INTRO TEXT (instead of part table)
+  const partId =
+    quotation.partId ||
+    quotation.items?.[0]?.partNo ||
+    'N/A';
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(0, 0, 0);
+  doc.text('Dear Sir/Madam,', 14, y);
+
+  y += 5;
+
+  doc.setFont('helvetica', 'normal');
+
+  const introText = `As per the study report of actual machining time for the part ${partId}, we are pleased to submit our quotation as follows:`;
+
+  const splitText = doc.splitTextToSize(introText, 180);
+  doc.text(splitText, 14, y);
+
+  y += (splitText.length * 5) + 6;
+
+  // 🔥 OPERATIONS TABLE
+  if (quotation.operations?.length) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(15, 23, 42);
+    doc.text('OPERATION COSTING', 14, y);
+
+    y += 4;
+
+    autoTable(doc, {
+      startY: y,
+      head: [['Operation', 'Rate/Hr (Rs.)', 'Cycle Time (sec)', 'Amount (Rs.)']],
+      body: quotation.operations.map(op => {
+        const amount =
+          op.amount ??
+          ((op.ratePerHour || 0) / 3600) *
+          (op.timeInSec || 0) *
+          (op.qty || 1);
+
+        return [
+          op.name || '-',
+          fmt(op.ratePerHour || 0),
+          op.timeInSec || 0,
+          `Rs. ${fmt(amount)}`
+        ];
+      }),
+      theme: 'striped',
+      headStyles: {
+        fillColor: [71, 85, 105],
+        textColor: 255,
+        fontSize: 8,
+        fontStyle: 'bold'
+      },
+      bodyStyles: { fontSize: 8 },
+      columnStyles: {
+        3: { halign: 'right' }
+      },
+      margin: { left: 14, right: 14 },
+    });
+
+    y = doc.lastAutoTable.finalY + 6;
+  }
+
+  // 🔹 TOTALS SECTION
+  const totals = [];
+
+  if (quotation.taxableValue)
+    totals.push({ label: 'Taxable Value', value: fmt(quotation.taxableValue) });
+
+  if (quotation.cgst)
+    totals.push({ label: 'CGST (9%)', value: fmt(quotation.cgst) });
+
+  if (quotation.sgst)
+    totals.push({ label: 'SGST (9%)', value: fmt(quotation.sgst) });
+
+  if (quotation.igst)
+    totals.push({ label: 'IGST (18%)', value: fmt(quotation.igst) });
+
+  if (quotation.grandTotal)
+    totals.push({ label: 'GRAND TOTAL', value: fmt(quotation.grandTotal) });
+
+  if (totals.length) {
+    addTotalsBox(doc, y, totals);
+  }
+
+  // 🔹 Signature
+  addSignature(doc, 265);
+
   doc.save(`Quotation_${quotation.quoteNo}.pdf`);
 }
 
